@@ -14,15 +14,22 @@ The desktop window and browser UI share the following requirements.
 4. Move favorites into sibling folders suffixed with `f` or `g`. Keep an existing
    identical file, preserve different same-name content under a numbered filename,
    and remove a successfully moved image from the viewer before advancing.
-5. Append ratings of +2, -2, +1 or -1 to `rview-ratings.jsonl` beside the images
+5. Append ratings of +2, -2, +1, -1 or 0 to `rview-ratings.jsonl` beside the images
    without modifying the images. Advance only after a successful save; keep the
-   last image selected. The latest record for a filename is its current rating.
+   last image selected. The latest record for a filename is its current rating;
+   0 ("ordinary") counts the same as unrated.
 6. Offer deletion and Save As; provide clipboard copying on Windows. Failed
    favorite operations must keep the selected source image available.
 7. Provide the documented keyboard shortcuts for navigation, ratings, favorites,
    folders and menus. Close an open menu on an outside click and ignore the
    click that restores window focus for menu opening.
-8. Run browser mode on loopback by default, with explicit host/port options and
+8. When an opened folder has `rview-ratings.jsonl`, start on a rating screen
+   showing counts for +2, +1, ordinary (0 or unrated), -1, -2 and all, counting
+   only images that exist now. A chosen group fixes the list: thumbnails and
+   navigation stay inside it, re-rating does not remove an image, favorites and
+   deletion do. Allow returning to the screen and switching to all images.
+   Folders without the file open all images as before.
+9. Run browser mode on loopback by default, with explicit host/port options and
    an option to suppress browser launch. Serve requested images only from the
    selected directory; browser mode has no authentication.
 
@@ -30,6 +37,9 @@ The desktop window and browser UI share the following requirements.
 
 `test/test_media.py` checks metadata-only lists, preview size, original retrieval,
 directory boundaries and rating persistence for both Python backends.
+`test/test_rating_view.py` checks rating counts, 0, missing files, fixed rating
+views and folder changes for both backends; `test/test_browser_ratings.py`
+drives the rating screen, group navigation, the 0 key and `[` / `]` in Chromium.
 `test/test_favorites.py` checks moves, collisions and failure preservation.
 `test/test_browser.py` uses Chromium and synthetic images to check large-folder
 browsing, keyboard controls, stale responses and favorite selection updates.

@@ -13,13 +13,26 @@
             <h1>RView</h1>
             <div class="stats">
                 <span id="image-count">0 images</span>
+                <span id="view-label" class="view-label">全件</span>
                 <span id="current-folder-path" class="folder-path">-</span>
+                <button id="rating-select-btn" class="btn">評価で選ぶ (Esc)</button>
+                <button id="all-view-btn" class="btn" hidden>全件表示</button>
                 <button id="change-folder-btn" class="btn">フォルダ変更</button>
                 <button id="refresh-btn" class="btn">更新</button>
             </div>
         </div>
         <div id="thumbnail-grid" class="thumbnail-grid">
             <!-- サムネイルが動的に追加される -->
+        </div>
+    </div>
+
+    <!-- 評価の選択画面（rview-ratings.jsonl があるフォルダはここから始まる） -->
+    <div id="rating-view" class="view">
+        <div class="rating-panel">
+            <h1>評価で選ぶ</h1>
+            <div id="rating-folder" class="rating-folder">-</div>
+            <div id="rating-choices" class="rating-choices"></div>
+            <p class="rating-help">↑↓ で選んで Enter・クリックでも開けます／Esc 一覧へ戻る／[ ] 隣のフォルダ</p>
         </div>
     </div>
 
@@ -62,6 +75,8 @@
                     <button data-rating="-2" class="btn btn-danger">悪い・次へ (S / ↓ / テンキー2)</button>
                     <button data-rating="1" class="btn btn-secondary">やや良い・次へ (Ctrl+↑ / Ctrl+テンキー5)</button>
                     <button data-rating="-1" class="btn btn-secondary">やや悪い・次へ (Ctrl+↓ / Ctrl+テンキー2)</button>
+                    <button data-rating="0" class="btn btn-secondary">ふつうに戻す・次へ (0)</button>
+                    <button id="rating-menu-btn" class="btn btn-secondary">評価で選ぶ（選択画面へ）</button>
                     <button id="favorite-btn" class="btn btn-success">お気に入りへコピー (Insert)</button>
                     <button id="favorite2-btn" class="btn btn-success">お気に入り2へコピー (Shift+Insert)</button>
                     <button id="save-as-btn" class="btn btn-primary">名前をつけて保存 (Ctrl+S)</button>

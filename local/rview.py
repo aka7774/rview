@@ -17,7 +17,8 @@ import webview
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from rview_media import move_to_favorites, image_data_url, managed_image, record_rating
+from rview_media import (directory_argument, image_data_url, images_with_rating, managed_image,
+                         move_to_favorites, rating_summary, record_rating)
 
 
 def get_resource_path(relative_path: str) -> Path:
@@ -39,8 +40,9 @@ class RViewAPI:
         # サポートする画像形式
         self.supported_formats = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
 
-        # 画像ファイルリストのキャッシュ
+        # 画像ファイルリストのキャッシュ（_view_files は評価で絞った表示）
         self._image_files = []
+        self._view_files = None
         self._update_image_files()
 
     def _update_image_files(self):
@@ -50,11 +52,15 @@ class RViewAPI:
             for file_path in sorted(self.image_dir.iterdir()):
                 if file_path.is_file() and file_path.suffix.lower() in self.supported_formats:
                     self._image_files.append(file_path)
+        if self._view_files is not None:
+            # Moved or deleted images leave the view; nothing new joins it.
+            present = set(self._image_files)
+            self._view_files = [path for path in self._view_files if path in present]
 
     def get_image_count(self) -> int:
-        """画像の総数を取得（高速）"""
+        """表示中の画像数を取得（高速）"""
         self._update_image_files()
-        return len(self._image_files)
+        return len(self._visible_files())
 
     def get_images_batch(self, start: int, count: int) -> Dict:
         """
@@ -66,10 +72,11 @@ class RViewAPI:
             {"images": [...], "total": 総数, "loaded": 読み込み済み数}
         """
         images = []
-        end = min(start + count, len(self._image_files))
+        files = self._visible_files()
+        end = min(start + count, len(files))
 
         for i in range(start, end):
-            file_path = self._image_files[i]
+            file_path = files[i]
             try:
                 img_data = self._load_single_image(file_path)
                 if img_data:
@@ -79,9 +86,27 @@ class RViewAPI:
 
         return {
             "images": images,
-            "total": len(self._image_files),
+            "total": len(files),
             "loaded": end
         }
+
+    def _visible_files(self) -> List[Path]:
+        """All images, or the rating view chosen on the selection screen."""
+        return self._image_files if self._view_files is None else self._view_files
+
+    def get_rating_summary(self) -> Dict:
+        """Counts per current rating for images that exist now."""
+        self._update_image_files()
+        return rating_summary(self.image_dir, self._image_files)
+
+    def set_rating_view(self, rating=None) -> Dict:
+        """Fix the list to one rating (None shows all). Later ratings do not reshuffle it."""
+        self._update_image_files()
+        if rating is None:
+            self._view_files = None
+        else:
+            self._view_files = images_with_rating(self.image_dir, self._image_files, rating)
+        return {"success": True, "rating": rating, "count": len(self._visible_files())}
 
     def _load_single_image(self, file_path: Path) -> Dict:
         """単一の画像を読み込む"""
@@ -177,7 +202,7 @@ class RViewAPI:
     def change_directory(self, new_dir: str) -> bool:
         """画像フォルダを変更"""
         try:
-            new_path = Path(new_dir)
+            new_path = directory_argument(new_dir)
             if (
                 new_path.exists()
                 and new_path.is_dir()
@@ -185,6 +210,7 @@ class RViewAPI:
             ):
                 self.image_dir = new_path
                 self._update_favorite_directories()
+                self._view_files = None
                 self._update_image_files()
                 print(f"Changed folder to: {new_path}")
                 return True
@@ -361,6 +387,7 @@ class RViewAPI:
 
             if file_path.exists():
                 file_path.unlink()
+                self._update_image_files()
                 print(f"Deleted: {file_path}")
                 return True
 
@@ -393,7 +420,7 @@ def main():
     """メイン関数"""
     # デフォルトの画像ディレクトリ
     if len(sys.argv) > 1:
-        image_dir = Path(sys.argv[1])
+        image_dir = directory_argument(sys.argv[1])
     else:
         # デフォルト: カレントディレクトリ
         image_dir = Path.cwd()

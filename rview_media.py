@@ -35,15 +35,66 @@ def image_data_url(path, thumbnail=False):
     return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
 
 
+RATINGS_FILE = "rview-ratings.jsonl"
+# 0 is "ordinary": it resets an earlier judgment and counts with unrated images.
+RATING_VALUES = (2, 1, 0, -1, -2)
+
+
+def is_rating(value):
+    return type(value) is int and value in RATING_VALUES
+
+
 def record_rating(directory, path, rating):
-    if type(rating) is not int or rating not in (-2, -1, 1, 2):
-        raise ValueError("Rating must be -2, -1, 1 or 2")
+    if not is_rating(rating):
+        raise ValueError("Rating must be -2, -1, 0, 1 or 2")
     record = {"file": Path(path).name, "rating": rating,
               "at": datetime.now(timezone.utc).isoformat()}
     with _rating_lock:
-        with (Path(directory) / "rview-ratings.jsonl").open("a", encoding="utf-8") as stream:
+        with (Path(directory) / RATINGS_FILE).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
     return True
+
+
+def current_ratings(directory):
+    """Latest valid rating per filename. Broken or unknown lines are skipped."""
+    ratings = {}
+    with _rating_lock:
+        try:
+            with (Path(directory) / RATINGS_FILE).open(encoding="utf-8", errors="replace") as stream:
+                lines = stream.readlines()
+        except FileNotFoundError:
+            return ratings
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("file"), str) and is_rating(row.get("rating")):
+            ratings[row["file"]] = row["rating"]
+    return ratings
+
+
+def rating_summary(directory, image_files):
+    """Counts only images that are in the directory now; unrated images count as 0."""
+    ratings = current_ratings(directory)
+    counts = {str(value): 0 for value in RATING_VALUES}
+    for path in image_files:
+        counts[str(ratings.get(Path(path).name, 0))] += 1
+    return {"has_ratings": (Path(directory) / RATINGS_FILE).is_file(),
+            "counts": counts, "total": len(image_files)}
+
+
+def images_with_rating(directory, image_files, rating):
+    if not is_rating(rating):
+        raise ValueError("Rating must be -2, -1, 0, 1 or 2")
+    ratings = current_ratings(directory)
+    return [path for path in image_files if ratings.get(Path(path).name, 0) == rating]
+
+
+def directory_argument(path):
+    """A ratings file opens the directory that holds it."""
+    path = Path(path)
+    return path.parent if path.name == RATINGS_FILE and path.is_file() else path
 
 
 _move_lock = Lock()

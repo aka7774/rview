@@ -64,6 +64,111 @@ body {
     font-size: 13px;
 }
 
+.view-label {
+    color: #000;
+    background: #4ECDC4;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 13px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.view-label.all {
+    color: #aaa;
+    background: transparent;
+    border: 1px solid #555;
+    font-weight: normal;
+}
+
+/* ========================================
+   評価の選択画面
+======================================== */
+#rating-view.active {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+}
+
+.rating-panel {
+    width: min(92vw, 520px);
+    padding: 24px;
+}
+
+.rating-panel h1 {
+    font-size: 24px;
+    color: #4ECDC4;
+    margin-bottom: 6px;
+}
+
+.rating-folder {
+    color: #9ad5d1;
+    font-size: 13px;
+    margin-bottom: 18px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rating-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rating-choice {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 14px 18px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: #2a2a2a;
+    color: #fff;
+    font-size: 18px;
+    cursor: pointer;
+    text-align: left;
+}
+
+.rating-choice .count {
+    font-variant-numeric: tabular-nums;
+    font-weight: bold;
+}
+
+.rating-choice:hover:not(:disabled),
+.rating-choice:focus {
+    outline: none;
+    border-color: #4ECDC4;
+    background: #333;
+}
+
+.rating-choice:disabled {
+    color: #666;
+    cursor: default;
+}
+
+.rating-choice.good .count { color: #95E1D3; }
+.rating-choice.bad .count { color: #F38181; }
+
+.rating-choice.all {
+    margin-top: 8px;
+    background: #23393a;
+}
+
+.rating-choice .current {
+    color: #4ECDC4;
+    font-size: 13px;
+    margin-left: 8px;
+}
+
+.rating-help {
+    margin-top: 16px;
+    color: #888;
+    font-size: 13px;
+}
+
 .thumbnail-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));

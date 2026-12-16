@@ -32,8 +32,25 @@ const state = {
     cursorHideTimer: null,
     isCursorHidden: false,
     toastTimer: null,
-    isRemoteMode: false  // リモートモード判定
+    isRemoteMode: false,  // リモートモード判定
+    viewRating: null,     // null = 全件、数値 = その評価だけ（選んだ時点の組）
+    isRatingSelect: false,
+    hasListing: false,    // このフォルダで表示する組を選んだか
+    viewInFlight: false
 };
+
+// 選択画面の並び。0 は「ふつう」と未評価をまとめた組。
+const RATING_GROUPS = [
+    {rating: 2, label: '+2 良い', tone: 'good'},
+    {rating: 1, label: '+1 やや良い', tone: 'good'},
+    {rating: 0, label: 'ふつう・未評価', tone: ''},
+    {rating: -1, label: '-1 やや悪い', tone: 'bad'},
+    {rating: -2, label: '-2 悪い', tone: 'bad'},
+    {rating: null, label: '全件', tone: 'all'}
+];
+function viewLabel(rating) {
+    return RATING_GROUPS.find(group => group.rating === rating)?.label || '全件';
+}
 
 // DOM要素の取得
 const elements = {
@@ -51,7 +68,12 @@ const elements = {
     zoomLevel: document.getElementById('zoom-level'),
     toast: document.getElementById('toast'),
     prevBtn: document.getElementById('prev-btn'),
-    nextBtn: document.getElementById('next-btn')
+    nextBtn: document.getElementById('next-btn'),
+    ratingView: document.getElementById('rating-view'),
+    ratingChoices: document.getElementById('rating-choices'),
+    ratingFolder: document.getElementById('rating-folder'),
+    viewLabel: document.getElementById('view-label'),
+    allViewBtn: document.getElementById('all-view-btn')
 };
 
 // 初期化
@@ -62,14 +84,10 @@ async function init() {
     state.isRemoteMode = await detectMode();
     console.log(`Running in ${state.isRemoteMode ? 'Remote' : 'Local'} mode`);
 
-    await loadImagesProgressively();
-    await updateCurrentFolderPath();
     setupEventListeners();
     setupDragAndDrop();
-
-    if (state.images.length > 0) {
-        openViewer(0);
-    }
+    // 評価の記録があるフォルダは選択画面から、無ければ全件をビューワーで開く。
+    await enterDirectory(true);
 
     // 新規画像の監視を開始
     startWatchingForNewImages();
@@ -123,6 +141,24 @@ const api = {
             body: JSON.stringify({image_path: filePath, rating})
         });
         return response.ok && (await response.json()).success;
+    },
+
+    async getRatingSummary() {
+        if (!state.isRemoteMode) return await window.pywebview.api.get_rating_summary();
+        const response = await fetch('/api/ratings/summary');
+        if (!response.ok) throw new Error('Rating summary unavailable');
+        return await response.json();
+    },
+
+    async setRatingView(rating) {
+        if (!state.isRemoteMode) return await window.pywebview.api.set_rating_view(rating);
+        const response = await fetch('/api/view', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({rating})
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error('Rating view not set');
+        return data;
     },
 
     async getImageCount() {
@@ -309,20 +345,30 @@ const api = {
 };
 
 // Listing carries metadata only. Old folder responses cannot append to a new listing.
-async function loadImagesProgressively() {
-    const version = ++state.loadVersion;
-    state.isLoading = true;
+function clearListing() {
     state.images = [];
     state.imagePaths.clear();
     state.loadedCount = state.totalCount = 0;
     clearMainImage();
     renderThumbnails();
+}
+
+function setDirectoryDisplay(directory) {
+    state.directory = directory || '';
+    elements.currentFolderPath.textContent = directory || '-';
+    elements.currentFolderPath.title = directory || '';
+    elements.ratingFolder.textContent = directory || '-';
+    elements.ratingFolder.title = directory || '';
+}
+
+async function loadImagesProgressively() {
+    const version = ++state.loadVersion;
+    state.isLoading = true;
+    clearListing();
     try {
         const directory = await api.getCurrentDirectory();
         if (version !== state.loadVersion) return;
-        state.directory = directory;
-        elements.currentFolderPath.textContent = directory || '-';
-        elements.currentFolderPath.title = directory || '';
+        setDirectoryDisplay(directory);
         showLoading();
         const total = await api.getImageCount();
         if (version !== state.loadVersion) return;
@@ -541,15 +587,17 @@ async function pumpImageCache() {
 
 // ローディング表示（タイトルバーに表示）
 function showLoading() {
-    updateWindowTitle('RView - 読み込み中...');
+    if (!state.isRatingSelect) updateWindowTitle('RView - 読み込み中...');
 }
 
 function hideLoading() {
-    if (state.isViewerMode && state.images[state.currentIndex]) updateWindowTitleForImage();
+    if (state.isRatingSelect) updateWindowTitle('評価で選ぶ - RView');
+    else if (state.isViewerMode && state.images[state.currentIndex]) updateWindowTitleForImage();
     else updateWindowTitle('RView');
 }
 
 function updateLoadingProgress() {
+    if (state.isRatingSelect) return;
     const percent = state.totalCount > 0 ? Math.round((state.loadedCount / state.totalCount) * 100) : 0;
     updateWindowTitle(`RView - 読み込み中... ${state.loadedCount}/${state.totalCount} (${percent}%)`);
 }
@@ -734,9 +782,9 @@ function applyFitToScreen(imgWidth, imgHeight, containerWidth, containerHeight, 
 
 // 画像情報の更新
 function updateImageInfo() {
-    const image = state.images[state.currentIndex];
-    elements.imageInfo.textContent = `${state.currentIndex + 1} / ${state.images.length}`;
-    elements.sliderValue.textContent = `${state.currentIndex + 1} / ${state.images.length}`;
+    const position = `${state.currentIndex + 1} / ${state.images.length}`;
+    elements.imageInfo.textContent = state.viewRating === null ? position : `${position}（${viewLabel(state.viewRating)}）`;
+    elements.sliderValue.textContent = position;
 }
 
 // ウィンドウタイトルを更新
@@ -758,7 +806,8 @@ function updateWindowTitleForImage() {
     const actualScale = state.displayScale * state.zoom;
     const scalePercent = Math.round(actualScale * 100);
     const rotated = shouldRotate(image) ? '[R] ' : '';
-    const title = `${rotated}${image.name} - ${image.width}x${image.height} - ${state.currentIndex + 1}/${state.images.length} - ${scalePercent}% - RView`;
+    const view = state.viewRating === null ? '' : ` [${viewLabel(state.viewRating)}]`;
+    const title = `${rotated}${image.name} - ${image.width}x${image.height} - ${state.currentIndex + 1}/${state.images.length}${view} - ${scalePercent}% - RView`;
     updateWindowTitle(title);
 }
 
@@ -769,23 +818,6 @@ function updateImageCount() {
     } else {
         elements.imageCount.textContent = `${state.images.length} images`;
     }
-}
-
-async function updateCurrentFolderPath() {
-    try {
-        const directory = await api.getCurrentDirectory();
-        if (directory) {
-            state.directory = directory;
-            elements.currentFolderPath.textContent = directory;
-            elements.currentFolderPath.title = directory;
-            return;
-        }
-    } catch (error) {
-        console.error('Failed to get current folder:', error);
-    }
-
-    elements.currentFolderPath.textContent = '-';
-    elements.currentFolderPath.title = '';
 }
 
 // スライダーの更新
@@ -1018,7 +1050,7 @@ async function rateCurrentImage(rating) {
         if (!await api.rateImage(image.file_path, rating)) throw new Error('Rating not saved');
         if (version !== state.loadVersion || state.images[state.currentIndex] !== image) return;
         nextImage();
-        const labels = {2: '良い', 1: 'やや良い', '-1': 'やや悪い', '-2': '悪い'};
+        const labels = {2: '良い', 1: 'やや良い', 0: 'ふつう', '-1': 'やや悪い', '-2': '悪い'};
         showToast(`${labels[rating]}を記録しました`, 'success', 900);
     } catch (error) {
         showToast('評価を保存できませんでした', 'error');
@@ -1077,7 +1109,8 @@ async function openAdjacentDirectory(direction) {
     if (state.changingDirectory) return;
     state.changingDirectory = true;
     state.loadVersion++;
-    const wasViewerMode = state.isViewerMode;
+    // The selection screen is an entry screen: an adjacent folder opens like startup.
+    const wasViewerMode = state.isViewerMode || state.isRatingSelect;
     try {
         const result = await api.stepDirectory(direction);
         if (!result || !result.success) {
@@ -1086,14 +1119,10 @@ async function openAdjacentDirectory(direction) {
             showToast('移動できるフォルダがありません', 'info');
             return;
         }
-        await reloadWithNewDirectory();
-        if (wasViewerMode && state.images.length > 0) {
-            openViewer(0);
-        }
+        await reloadWithNewDirectory(true, wasViewerMode);
     } catch (error) {
         console.error('Failed to open adjacent folder:', error);
-        await reloadWithNewDirectory(false);
-        if (wasViewerMode && state.images.length) openViewer(0);
+        await reloadWithNewDirectory(false, wasViewerMode);
         showToast('フォルダ移動に失敗しました', 'error');
     } finally { state.changingDirectory = false; }
 }
@@ -1207,11 +1236,11 @@ async function changeDirectory(path) {
             await reloadWithNewDirectory();
             return;
         }
-        await reloadWithNewDirectory(false);
+        await reloadCurrentListing();
         showToast('画像があるフォルダのみ開けます', 'error');
     } catch (error) {
         console.error('Failed to change folder:', error);
-        await reloadWithNewDirectory(false);
+        await reloadCurrentListing();
         showToast('フォルダ変更に失敗しました', 'error');
     } finally { state.changingDirectory = false; }
 }
@@ -1236,13 +1265,148 @@ async function changeDirectoryFromButton() {
 }
 
 // 新しいフォルダで再読み込み
-async function reloadWithNewDirectory(notify = true) {
+async function reloadWithNewDirectory(notify = true, openViewerAfter = false) {
     if (state.isViewerMode) {
         closeViewer();
     }
 
-    await loadImagesProgressively();
+    await enterDirectory(openViewerAfter);
     if (notify) showToast('フォルダを変更しました', 'info');
+}
+
+// The folder did not change: keep the chosen group and screen.
+async function reloadCurrentListing() {
+    if (state.isViewerMode) closeViewer();
+    await loadImagesProgressively();
+}
+
+// A newly opened folder starts on the selection screen when it has a ratings file.
+async function enterDirectory(openViewerAfter) {
+    const version = ++state.loadVersion;
+    state.hasListing = false;
+    let summary = null;
+    try {
+        setDirectoryDisplay(await api.getCurrentDirectory());
+        summary = await api.getRatingSummary();
+    } catch (error) {
+        console.error('Failed to read ratings:', error);
+    }
+    if (version !== state.loadVersion) return;
+    if (summary && summary.has_ratings) {
+        if (state.isViewerMode) closeViewer();
+        state.isLoading = false;
+        clearListing();
+        state.viewRating = null;
+        updateViewLabel();
+        showRatingSelect(summary);
+        return;
+    }
+    await applyRatingView(null, openViewerAfter);
+}
+
+// Fix the list to one rating on the backend, then load it like a folder.
+async function applyRatingView(rating, openViewerAfter) {
+    const version = ++state.loadVersion;
+    state.viewInFlight = true;
+    try {
+        await api.setRatingView(rating);
+    } catch (error) {
+        console.error('Failed to choose rating view:', error);
+        if (version === state.loadVersion) showToast('表示を切り替えられませんでした', 'error');
+        // A failed group choice stays put; the plain listing still loads as before.
+        if (rating !== null) return;
+    } finally { state.viewInFlight = false; }
+    if (version !== state.loadVersion) return;
+    state.viewRating = rating;
+    state.hasListing = true;
+    if (state.isViewerMode) closeViewer();
+    hideRatingSelect();
+    updateViewLabel();
+    await loadImagesProgressively();
+    if (openViewerAfter && state.images.length > 0 && !state.isRatingSelect) openViewer(0);
+}
+
+function updateViewLabel() {
+    const filtered = state.viewRating !== null;
+    elements.viewLabel.textContent = filtered ? `表示: ${viewLabel(state.viewRating)}` : '全件';
+    elements.viewLabel.classList.toggle('all', !filtered);
+    elements.allViewBtn.hidden = !filtered;
+}
+
+// From the thumbnails or viewer: recount, then show the selection screen.
+async function openRatingSelect() {
+    if (state.changingDirectory || state.viewInFlight || state.isRatingSelect) return;
+    const version = state.loadVersion;
+    try {
+        const summary = await api.getRatingSummary();
+        if (version !== state.loadVersion || state.changingDirectory) return;
+        showRatingSelect(summary);
+    } catch (error) {
+        console.error('Failed to count ratings:', error);
+        showToast('評価の件数を読めませんでした', 'error');
+    }
+}
+
+function showRatingSelect(summary) {
+    if (state.isViewerMode) closeViewer();
+    closeMenu();
+    state.isRatingSelect = true;
+    const buttons = RATING_GROUPS.map(group => {
+        const count = group.rating === null ? summary.total : (summary.counts[String(group.rating)] || 0);
+        const button = document.createElement('button');
+        button.className = `rating-choice ${group.tone}`;
+        button.dataset.view = group.rating === null ? 'all' : String(group.rating);
+        const label = document.createElement('span');
+        label.textContent = group.label;
+        if (state.hasListing && state.viewRating === group.rating) {
+            const current = document.createElement('span');
+            current.className = 'current';
+            current.textContent = '表示中';
+            label.append(current);
+        }
+        const number = document.createElement('span');
+        number.className = 'count';
+        number.textContent = `${count} 枚`;
+        button.append(label, number);
+        button.disabled = group.rating !== null && count === 0;
+        button.addEventListener('click', () => chooseRatingView(group.rating));
+        return button;
+    });
+    elements.ratingChoices.replaceChildren(...buttons);
+    elements.thumbnailView.classList.remove('active');
+    elements.viewerMode.classList.remove('active');
+    elements.ratingView.classList.add('active');
+    updateWindowTitle('評価で選ぶ - RView');
+    const current = state.hasListing && buttons.find(b => !b.disabled &&
+        b.dataset.view === (state.viewRating === null ? 'all' : String(state.viewRating)));
+    (current || buttons.find(b => !b.disabled)).focus();
+}
+
+function hideRatingSelect() {
+    if (!state.isRatingSelect) return;
+    state.isRatingSelect = false;
+    elements.ratingView.classList.remove('active');
+    elements.thumbnailView.classList.add('active');
+}
+
+// Esc on the selection screen returns to the list that was shown before it.
+function closeRatingSelect() {
+    if (!state.hasListing || state.viewInFlight) return;
+    hideRatingSelect();
+    hideLoading();
+}
+
+async function chooseRatingView(rating) {
+    if (state.changingDirectory || state.viewInFlight) return;
+    await applyRatingView(rating, true);
+}
+
+function moveRatingFocus(step) {
+    const buttons = [...elements.ratingChoices.querySelectorAll('button:not(:disabled)')];
+    if (!buttons.length) return;
+    const index = buttons.indexOf(document.activeElement);
+    const next = index < 0 ? 0 : Math.min(buttons.length - 1, Math.max(0, index + step));
+    buttons[next].focus();
 }
 
 // 矢印ボタンの表示制御
@@ -1309,8 +1473,14 @@ function resetCursorHideTimer() {
 function setupEventListeners() {
     // リフレッシュボタン
     document.getElementById('refresh-btn').addEventListener('click', async () => {
-        await loadImagesProgressively();
-
+        // A rating view is recounted, so changed ratings and new images are reflected.
+        if (state.changingDirectory || state.viewInFlight) return;
+        await applyRatingView(state.viewRating, false);
+    });
+    document.getElementById('rating-select-btn').addEventListener('click', openRatingSelect);
+    document.getElementById('rating-menu-btn').addEventListener('click', openRatingSelect);
+    elements.allViewBtn.addEventListener('click', () => {
+        if (!state.changingDirectory && !state.viewInFlight) applyRatingView(null, false);
     });
     document.getElementById('change-folder-btn').addEventListener('click', changeDirectoryFromButton);
 
@@ -1406,7 +1576,30 @@ function setupEventListeners() {
             return;
         }
 
-        if (!state.isViewerMode) return;
+        if (state.isRatingSelect) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeRatingSelect();
+            } else if (['ArrowUp', 'ArrowDown'].includes(e.key) || ['KeyW', 'KeyS'].includes(e.code)) {
+                e.preventDefault();
+                moveRatingFocus(e.key === 'ArrowUp' || e.code === 'KeyW' ? -1 : 1);
+            }
+            return;
+        }
+
+        if (!state.isViewerMode) {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                openRatingSelect();
+            }
+            return;
+        }
+
+        if (e.code === 'Digit0' && !withModifier && !e.altKey && !e.shiftKey) {
+            e.preventDefault();
+            if (!e.repeat) rateCurrentImage(0);
+            return;
+        }
 
         const up = ['ArrowUp', 'Numpad5'].includes(e.code) || (e.code === 'KeyW' && !withModifier);
         const down = ['ArrowDown', 'Numpad2'].includes(e.code) || (e.code === 'KeyS' && !withModifier);

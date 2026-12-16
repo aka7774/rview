@@ -5,7 +5,7 @@ RView is a small image viewer with two launch modes:
 - **Local desktop mode**: a PyWebView window backed by Python.
 - **Browser mode**: a local Flask server that serves the same web UI.
 
-It supports thumbnail browsing, fullscreen viewing, zoom and pan, auto-rotation for portrait/landscape mismatches, moving images to favorite folders, deleting images, opening adjacent folders, and keyboard shortcuts.
+It supports thumbnail browsing, fullscreen viewing, zoom and pan, auto-rotation for portrait/landscape mismatches, moving images to favorite folders, deleting images, opening adjacent folders, rating images and showing one rating at a time, and keyboard shortcuts.
 
 Image lists contain metadata only. The viewer retains decoded images up to 100
 positions on either side, prioritizing immediate neighbours and the next 30.
@@ -275,6 +275,7 @@ executables merely because their filename matches.
 | S / Down / Numpad 2 | Bad (-2), then next image |
 | Ctrl+Up / Ctrl+Numpad 5 | Slightly good (+1), then next image |
 | Ctrl+Down / Ctrl+Numpad 2 | Slightly bad (-1), then next image |
+| 0 (number row) | Ordinary (0): clear an earlier rating, then next image |
 | Insert | Move to favorites |
 | Shift+Insert | Move to favorites 2 |
 | Ctrl+S | Save as |
@@ -283,7 +284,7 @@ executables merely because their filename matches.
 | `]` | Open next folder |
 | Enter | Toggle menu |
 | Delete | Delete image |
-| Escape | Close menu / return to thumbnails |
+| Escape | Close menu / return to thumbnails / open the rating screen from thumbnails / leave the rating screen |
 | F11 | Toggle fullscreen |
 
 Ratings append to `rview-ratings.jsonl` in the image directory, with the filename,
@@ -293,6 +294,38 @@ Saving must succeed before advancing, and the last image stays selected.
 Ctrl+S retains Save As; Ctrl+W is reserved by browsers. Use Ctrl+arrows or
 Ctrl+numpad for the weaker ratings. Numpad mappings use physical keys with
 either Num Lock setting.
+
+`0` records rating 0 ("ordinary"). An image whose last record is 0 is treated
+exactly like an unrated image; the earlier lines stay in the file. Only the
+number-row 0 is used: Numpad 0 with Num Lock off is the Insert key, which
+keeps moving the image to favorites.
+
+## Rating Screen (評価で選ぶ)
+
+When a folder that already has `rview-ratings.jsonl` is opened (startup,
+folder change, `[` / `]`), RView first shows the rating screen instead of the
+viewer. It lists the number of images for +2, +1, ordinary (0 and unrated),
+-1 and -2, and "all". Counts include only images that are in the folder now;
+lines for moved or deleted files are ignored, as are broken or unknown lines.
+Folders without the file open as before: all images, in the viewer.
+
+- Choose a group with Up/Down (or W/S) and Enter, or click it. Groups with
+  0 images cannot be chosen. The viewer opens at the first image of the group.
+- Thumbnails, previous/next, the slider and the window title (`[+2 良い]`)
+  stay inside the chosen group; the first and last image are the group's own.
+- The group is fixed when chosen. Rating an image while viewing does not
+  remove it, so a mistake can be corrected by going back and rating again.
+  Favorites and deletion remove the image as usual. New files do not join
+  a group. The screen recounts every time it opens, and **更新** recounts
+  the current group.
+- Return to the screen with Escape from the thumbnails (Escape twice from the
+  viewer), the **評価で選ぶ** button in the thumbnail header, or the menu.
+  Escape on the screen goes back to the list you were viewing.
+- Switch to all images with **全件** on the screen or **全件表示** in the
+  thumbnail header. The screen can be opened in any folder, with or without
+  a ratings file.
+- Passing the path of a `rview-ratings.jsonl` file instead of a folder (to the
+  executable, `remote/server.py` or **フォルダ変更**) opens its folder.
 
 Clicking outside an open menu closes it. A click immediately after regaining
 window focus is ignored for menu opening; native focus behavior can vary by

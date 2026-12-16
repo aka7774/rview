@@ -59,7 +59,12 @@ def test_ratings_append_without_changing_images(images, backend):
     assert [r['rating'] for r in rows] == [2, -2, 1, -1]
     assert {r['file'] for r in rows} == {'large.bmp'}
     assert path.read_bytes() == before
-    with pytest.raises(ValueError):
-        api.rate_image(str(path), 0)
+    for invalid in [3, -3, 1.0, True, '2', None]:
+        with pytest.raises(ValueError):
+            api.rate_image(str(path), invalid)
     with pytest.raises(ValueError):
         api.rate_image(str(images.parent / 'elsewhere.png'), 2)
+    # 0 returns an image to "ordinary"; earlier judgments remain in the file.
+    assert api.rate_image(str(path), 0)
+    rows = [json.loads(line) for line in (images / 'rview-ratings.jsonl').read_text().splitlines()]
+    assert [r['rating'] for r in rows] == [2, -2, 1, -1, 0]

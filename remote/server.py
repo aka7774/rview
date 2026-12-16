@@ -15,7 +15,8 @@ import threading
 import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from rview_media import move_to_favorites, managed_image, record_rating, thumbnail_bytes
+from rview_media import (directory_argument, images_with_rating, managed_image, move_to_favorites,
+                         rating_summary, record_rating, thumbnail_bytes)
 
 app = Flask(__name__,
     static_folder='../web',
@@ -32,8 +33,9 @@ class RViewRemoteAPI:
         # サポートする画像形式
         self.supported_formats = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
 
-        # 画像ファイルリストのキャッシュ
+        # 画像ファイルリストのキャッシュ（_view_files は評価で絞った表示）
         self._image_files = []
+        self._view_files = None
         self._update_image_files()
 
     def _update_image_files(self):
@@ -43,19 +45,24 @@ class RViewRemoteAPI:
             for file_path in sorted(self.image_dir.iterdir()):
                 if file_path.is_file() and file_path.suffix.lower() in self.supported_formats:
                     self._image_files.append(file_path)
+        if self._view_files is not None:
+            # Moved or deleted images leave the view; nothing new joins it.
+            present = set(self._image_files)
+            self._view_files = [path for path in self._view_files if path in present]
 
     def get_image_count(self) -> int:
-        """画像の総数を取得"""
+        """表示中の画像数を取得"""
         self._update_image_files()
-        return len(self._image_files)
+        return len(self._visible_files())
 
     def get_images_batch(self, start: int, count: int) -> Dict:
         """画像を分割して取得"""
         images = []
-        end = min(start + count, len(self._image_files))
+        files = self._visible_files()
+        end = min(start + count, len(files))
 
         for i in range(start, end):
-            file_path = self._image_files[i]
+            file_path = files[i]
             try:
                 img_data = self._load_single_image(file_path, i)
                 if img_data:
@@ -65,9 +72,27 @@ class RViewRemoteAPI:
 
         return {
             "images": images,
-            "total": len(self._image_files),
+            "total": len(files),
             "loaded": end
         }
+
+    def _visible_files(self) -> List[Path]:
+        """All images, or the rating view chosen on the selection screen."""
+        return self._image_files if self._view_files is None else self._view_files
+
+    def get_rating_summary(self) -> Dict:
+        """Counts per current rating for images that exist now."""
+        self._update_image_files()
+        return rating_summary(self.image_dir, self._image_files)
+
+    def set_rating_view(self, rating=None) -> Dict:
+        """Fix the list to one rating (None shows all). Later ratings do not reshuffle it."""
+        self._update_image_files()
+        if rating is None:
+            self._view_files = None
+        else:
+            self._view_files = images_with_rating(self.image_dir, self._image_files, rating)
+        return {"success": True, "rating": rating, "count": len(self._visible_files())}
 
     def _load_single_image(self, file_path: Path, index: int) -> Dict:
         """単一の画像を読み込む"""
@@ -91,8 +116,9 @@ class RViewRemoteAPI:
 
     def get_image_data(self, index: int) -> Optional[Path]:
         """指定インデックスの画像ファイルパスを返す"""
-        if 0 <= index < len(self._image_files):
-            return self._image_files[index]
+        files = self._visible_files()
+        if 0 <= index < len(files):
+            return files[index]
         return None
 
     def rate_image(self, image_path: str, rating: int) -> bool:
@@ -148,7 +174,7 @@ class RViewRemoteAPI:
     def change_directory(self, new_dir: str) -> bool:
         """画像フォルダを変更"""
         try:
-            new_path = Path(new_dir)
+            new_path = directory_argument(new_dir)
             if (
                 new_path.exists()
                 and new_path.is_dir()
@@ -156,6 +182,7 @@ class RViewRemoteAPI:
             ):
                 self.image_dir = new_path
                 self._update_favorite_directories()
+                self._view_files = None
                 self._update_image_files()
                 print(f"Changed folder to: {new_path}")
                 return True
@@ -301,6 +328,22 @@ def rate_image():
     except (ValueError, OSError):
         return jsonify(success=False), 400
 
+@app.route('/api/ratings/summary')
+def get_rating_summary():
+    """評価ごとの件数（いまある画像だけ）"""
+    return jsonify(api.get_rating_summary())
+
+
+@app.route('/api/view', methods=['POST'])
+def set_rating_view():
+    """評価で絞る（rating が null なら全件）"""
+    data = request.get_json(silent=True) or {}
+    try:
+        return jsonify(api.set_rating_view(data.get('rating')))
+    except (ValueError, OSError):
+        return jsonify(success=False), 400
+
+
 @app.route('/api/download/<int:index>')
 def download_image(index):
     """画像をダウンロード（名前をつけて保存用）"""
@@ -370,7 +413,7 @@ def main() -> None:
     global api
 
     args = _parse_args()
-    image_dir = Path(args.image_dir)
+    image_dir = directory_argument(args.image_dir)
 
     print("RView Remote Server")
     print(f"Image directory: {image_dir}")
