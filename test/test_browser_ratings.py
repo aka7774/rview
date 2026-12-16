@@ -77,6 +77,16 @@ def test_rating_selection_screen_views_and_ordinary_key(tmp_path, monkeypatch):
             assert last_ratings(rated)['02.png'] == 0
             assert page.evaluate('state.currentIndex') == 2
             assert page.evaluate('state.images.length') == 4
+            # Input without a key code (Windows SendKeys) still records 0, but Numpad 0
+            # with Num Lock on (key "0", code "Numpad0") does not.
+            page.evaluate('showImage(1)')
+            page.evaluate('''() => {
+                for (const code of ['Numpad0', '']) document.body.dispatchEvent(
+                    new KeyboardEvent('keydown', {key: '0', code, bubbles: true}));
+            }''')
+            page.wait_for_function('!state.ratingInFlight')
+            assert len((rated / 'rview-ratings.jsonl').read_text().splitlines()) == 11
+            assert page.evaluate('state.currentIndex') == 2
             # Numpad 0 with Num Lock off is Insert: it still moves to favorites, never rates.
             assert page.evaluate('state.images[state.currentIndex].name') == '05.png'
             page.keyboard.press('Numpad0')
@@ -84,7 +94,7 @@ def test_rating_selection_screen_views_and_ordinary_key(tmp_path, monkeypatch):
             assert (tmp_path / 'a_ratedf' / '05.png').exists()
             assert page.evaluate('state.images.map(i => i.name)') == ['00.png', '02.png', '07.png']
             assert page.evaluate('state.images[state.currentIndex].name') == '07.png'
-            assert len((rated / 'rview-ratings.jsonl').read_text().splitlines()) == 10
+            assert len((rated / 'rview-ratings.jsonl').read_text().splitlines()) == 11
             # Esc twice reaches the selection screen; it has been recounted.
             page.keyboard.press('Escape')
             assert page.evaluate('!state.isViewerMode && !state.isRatingSelect')

@@ -1595,7 +1595,10 @@ function setupEventListeners() {
             return;
         }
 
-        if (e.code === 'Digit0' && !withModifier && !e.altKey && !e.shiftKey) {
+        // Number-row 0 only. Some synthetic or remote input has no code, so accept its key too;
+        // Numpad 0 is excluded because with Num Lock off it is Insert (favorites).
+        const ordinary = e.code === 'Digit0' || (e.key === '0' && !e.code.startsWith('Numpad'));
+        if (ordinary && !withModifier && !e.altKey && !e.shiftKey) {
             e.preventDefault();
             if (!e.repeat) rateCurrentImage(0);
             return;
