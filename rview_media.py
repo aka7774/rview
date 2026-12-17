@@ -3,6 +3,7 @@ import hashlib
 import shutil
 import base64
 import io
+import os
 import json
 import mimetypes
 from datetime import datetime, timezone
@@ -12,6 +13,17 @@ from threading import Lock
 from PIL import Image
 
 _rating_lock = Lock()
+
+
+def image_files(directory, formats):
+    """Use directory-entry type information and sort only supported files."""
+    try:
+        with os.scandir(directory) as entries:
+            return sorted(Path(entry.path) for entry in entries
+                          if os.path.splitext(entry.name)[1].lower() in formats
+                          and entry.is_file(follow_symlinks=False))
+    except FileNotFoundError:
+        return []
 
 
 def managed_image(directory, image_path, formats):
@@ -30,9 +42,15 @@ def thumbnail_bytes(path):
 
 
 def image_data_url(path, thumbnail=False):
-    data = thumbnail_bytes(path) if thumbnail else Path(path).read_bytes()
-    mime = "image/webp" if thumbnail else (mimetypes.guess_type(str(path))[0] or "image/png")
-    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+    if thumbnail:
+        return "data:image/webp;base64," + base64.b64encode(thumbnail_bytes(path)).decode("ascii")
+    mime = mimetypes.guess_type(str(path))[0] or "image/png"
+    # Keep the encoded result, not an additional full original and prefixed string.
+    with path.open("rb") as source, io.BytesIO() as output:
+        output.write(f"data:{mime};base64,".encode("ascii"))
+        while chunk := source.read(3 * 256 * 1024):  # Only the last chunk can need padding.
+            output.write(base64.b64encode(chunk))
+        return output.getvalue().decode("ascii")
 
 
 RATINGS_FILE = "rview-ratings.jsonl"
@@ -76,8 +94,11 @@ def current_ratings(directory):
 
 def rating_summary(directory, image_files):
     """Counts only images that are in the directory now; unrated images count as 0."""
-    ratings = current_ratings(directory)
     counts = {str(value): 0 for value in RATING_VALUES}
+    if not (Path(directory) / RATINGS_FILE).is_file():
+        counts["0"] = len(image_files)
+        return {"has_ratings": False, "counts": counts, "total": len(image_files)}
+    ratings = current_ratings(directory)
     for path in image_files:
         counts[str(ratings.get(Path(path).name, 0))] += 1
     return {"has_ratings": (Path(directory) / RATINGS_FILE).is_file(),

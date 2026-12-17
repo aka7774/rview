@@ -36,10 +36,11 @@ def test_large_directory_and_human_review_controls(tmp_path, monkeypatch):
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('request', lambda request: originals.append(request.url)
                     if '/api/media?' in request.url and 'thumbnail=0' in request.url else None)
-            page.goto(f'http://127.0.0.1:{http.server_port}/?mode=remote')
+            page.goto(f'http://127.0.0.1:{http.server_port}/')
             page.wait_for_function('state.images.length === 3500 && !state.isLoading')
             page.wait_for_function('elements.mainImage.naturalWidth === 4096')
             assert 1 <= len(originals) <= 4
+            assert page.locator('.thumbnail-item').count() <= 30
             assert page.evaluate('state.images.every(image => !image.data)')
             assert 'a_many' in page.title()
             # Read large originals through repeated jumps; measure browser RSS as well
@@ -62,6 +63,7 @@ def test_large_directory_and_human_review_controls(tmp_path, monkeypatch):
             page.wait_for_function('document.querySelectorAll(".thumbnail-item img[src]").length > 0')
             page.locator('#thumbnail-view').evaluate('(el) => el.scrollTop = el.scrollHeight')
             page.wait_for_timeout(500)
+            assert page.locator('.thumbnail-item').count() == 3500
             loaded = page.locator('.thumbnail-item img[src]').count()
             assert 0 < loaded < 60
             page.wait_for_function('Array.from(document.querySelectorAll(".thumbnail-item img[src]")).every(i => i.complete && i.naturalWidth <= 320)')

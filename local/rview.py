@@ -17,7 +17,7 @@ import webview
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from rview_media import (directory_argument, image_data_url, images_with_rating, managed_image,
+from rview_media import (directory_argument, image_files, image_data_url, images_with_rating, managed_image,
                          move_to_favorites, rating_summary, record_rating)
 
 
@@ -47,11 +47,7 @@ class RViewAPI:
 
     def _update_image_files(self):
         """画像ファイルリストを更新"""
-        self._image_files = []
-        if self.image_dir.exists():
-            for file_path in sorted(self.image_dir.iterdir()):
-                if file_path.is_file() and file_path.suffix.lower() in self.supported_formats:
-                    self._image_files.append(file_path)
+        self._image_files = image_files(self.image_dir, self.supported_formats)
         if self._view_files is not None:
             # Moved or deleted images leave the view; nothing new joins it.
             present = set(self._image_files)

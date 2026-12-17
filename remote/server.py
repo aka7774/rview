@@ -15,7 +15,7 @@ import threading
 import webbrowser
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from rview_media import (directory_argument, images_with_rating, managed_image, move_to_favorites,
+from rview_media import (directory_argument, image_files, images_with_rating, managed_image, move_to_favorites,
                          rating_summary, record_rating, thumbnail_bytes)
 
 app = Flask(__name__,
@@ -40,11 +40,7 @@ class RViewRemoteAPI:
 
     def _update_image_files(self):
         """画像ファイルリストを更新"""
-        self._image_files = []
-        if self.image_dir.exists():
-            for file_path in sorted(self.image_dir.iterdir()):
-                if file_path.is_file() and file_path.suffix.lower() in self.supported_formats:
-                    self._image_files.append(file_path)
+        self._image_files = image_files(self.image_dir, self.supported_formats)
         if self._view_files is not None:
             # Moved or deleted images leave the view; nothing new joins it.
             present = set(self._image_files)
@@ -315,7 +311,10 @@ def get_media():
         path = managed_image(api.image_dir, request.args.get('path', ''), api.supported_formats)
         if request.args.get('thumbnail') == '1':
             return send_file(io.BytesIO(thumbnail_bytes(path)), mimetype='image/webp', max_age=0)
-        return send_file(path, as_attachment=request.args.get('download') == '1', download_name=path.name)
+        response = send_file(path, as_attachment=request.args.get('download') == '1', download_name=path.name)
+        # The viewer already keeps nearby originals in its bounded cache.
+        response.cache_control.no_store = True
+        return response
     except (ValueError, OSError):
         return jsonify({"error": "Image not found"}), 404
 

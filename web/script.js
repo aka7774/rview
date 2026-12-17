@@ -98,7 +98,8 @@ function detectMode() {
     return new Promise((resolve) => {
         // リモートモードかどうかを判定（URLパラメータまたはlocalhost以外からのアクセス）
         const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('mode') === 'remote') {
+        // Flask serves / while PyWebView opens the file index.html.
+        if (location.pathname === '/' || urlParams.get('mode') === 'remote') {
             resolve(true);
             return;
         }
@@ -361,7 +362,7 @@ function setDirectoryDisplay(directory) {
     elements.ratingFolder.title = directory || '';
 }
 
-async function loadImagesProgressively() {
+async function loadImagesProgressively(viewCount) {
     const version = ++state.loadVersion;
     state.isLoading = true;
     clearListing();
@@ -370,7 +371,7 @@ async function loadImagesProgressively() {
         if (version !== state.loadVersion) return;
         setDirectoryDisplay(directory);
         showLoading();
-        const total = await api.getImageCount();
+        const total = viewCount ?? await api.getImageCount();
         if (version !== state.loadVersion) return;
         state.totalCount = total;
         const batch = await api.getImagesBatch(0, 30);
@@ -402,7 +403,7 @@ function appendImageBatch(batch) {
     state.images.push(...added);
     pumpImageCache();
     state.loadedCount = batch.loaded;
-    appendThumbnails(added, start);
+    if (!state.isViewerMode) appendThumbnails(added, start);
     updateSlider();
 }
 
@@ -410,7 +411,7 @@ async function loadRemainingImages(version) {
     try {
         while (version === state.loadVersion && state.loadedCount < state.totalCount) {
             const start = state.loadedCount;
-            const batch = await api.getImagesBatch(start, 50);
+            const batch = await api.getImagesBatch(start, 200);
             if (version !== state.loadVersion) return;
             if (batch.loaded <= start) break;
             appendImageBatch(batch);
@@ -608,6 +609,7 @@ function renderThumbnails() {
     thumbnailQueue.clear();
     elements.thumbnailGrid.replaceChildren();
 
+    if (state.isViewerMode) return;
     state.images.forEach((image, index) => {
         const item = createThumbnailItem(image, index);
         elements.thumbnailGrid.appendChild(item);
@@ -663,6 +665,8 @@ function closeViewer() {
     updateWatchingState();
     elements.viewerMode.classList.remove('active');
     elements.thumbnailView.classList.add('active');
+    const shown = elements.thumbnailGrid.childElementCount;
+    appendThumbnails(state.images.slice(shown), shown);
     closeMenu();
 
     // タイトルをリセット
@@ -1308,8 +1312,9 @@ async function enterDirectory(openViewerAfter) {
 async function applyRatingView(rating, openViewerAfter) {
     const version = ++state.loadVersion;
     state.viewInFlight = true;
+    let view;
     try {
-        await api.setRatingView(rating);
+        view = await api.setRatingView(rating);
     } catch (error) {
         console.error('Failed to choose rating view:', error);
         if (version === state.loadVersion) showToast('表示を切り替えられませんでした', 'error');
@@ -1322,7 +1327,7 @@ async function applyRatingView(rating, openViewerAfter) {
     if (state.isViewerMode) closeViewer();
     hideRatingSelect();
     updateViewLabel();
-    await loadImagesProgressively();
+    await loadImagesProgressively(view?.count);
     if (openViewerAfter && state.images.length > 0 && !state.isRatingSelect) openViewer(0);
 }
 
