@@ -11,10 +11,12 @@ if ($DryRun) {
 }
 if ($ExePath.Contains('"')) { throw 'Executable path cannot contain a double quote.' }
 foreach ($kind in @('Directory', 'Directory\Background')) {
-    $key = "HKCU:\Software\Classes\$kind\shell\RView"
+  foreach ($verb in @('RView', 'RViewMarkdown')) {
+    $key = "HKCU:\Software\Classes\$kind\shell\$verb"
     $argument = if ($kind -eq 'Directory') { '%1' } else { '%V' }
     # Appending \. preserves roots/trailing separators under Windows argv parsing.
-    $command = '"' + $ExePath + '" "' + $argument + '\."'
+    $flag = if ($verb -eq 'RViewMarkdown') { ' --markdown' } else { '' }
+    $command = '"' + $ExePath + '"' + $flag + ' "' + $argument + '\."'
     if ($DryRun) {
         Write-Output "$key : $command"
         continue
@@ -22,8 +24,12 @@ foreach ($kind in @('Directory', 'Directory\Background')) {
     New-Item -Path "$key\command" -Force | Out-Null
     # Unicode escapes keep this script compatible with Windows PowerShell 5.1.
     $label = 'RView ' + [char]0x3067 + [char]0x958b + [char]0x304f
+    if ($verb -eq 'RViewMarkdown') {
+        $label = 'RView ' + [char]0x3067 + ' Markdown ' + [char]0x3092 + [char]0x8aad + [char]0x3080
+    }
     Set-Item -LiteralPath $key -Value $label
     New-ItemProperty -LiteralPath $key -Name Icon -Value ('"' + $ExePath + '",0') -Force | Out-Null
     Set-Item -LiteralPath "$key\command" -Value $command
+  }
 }
 if (-not $DryRun) { Write-Output "Registered for current user: $ExePath" }

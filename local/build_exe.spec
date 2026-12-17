@@ -11,6 +11,8 @@ datas = [
     (os.path.join(web_dir, 'index.html'), '.'),
     (os.path.join(web_dir, 'style.css'), '.'),
     (os.path.join(web_dir, 'script.js'), '.'),
+    (os.path.join(web_dir, 'reader.*'), '.'),
+    (os.path.join(web_dir, 'vendor', 'markdown-it.*'), 'vendor'),
 ]
 
 a = Analysis(

@@ -398,13 +398,55 @@ def step_directory():
     return jsonify({"success": False}), 400
 
 
+def reader_app(directory):
+    """No image routes, directory changes or filesystem paths in reader requests."""
+    from rview_reader import Book
+    book = Book(directory)
+    reader = Flask(__name__, static_folder='../web', static_url_path='')
+    reader.json.ensure_ascii = False
+
+    @reader.before_request
+    def local_only():
+        if request.host.split(':')[0] not in ('127.0.0.1', 'localhost'):
+            return '', 403
+
+    @reader.after_request
+    def private(response):
+        response.cache_control.no_store = True
+        response.headers['Content-Security-Policy'] = (
+            "default-src 'none'; script-src 'self'; connect-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        return response
+
+    @reader.get('/')
+    def read():
+        return reader.send_static_file('reader.html')
+
+    @reader.get('/book')
+    def contents():
+        return jsonify(book.contents())
+
+    @reader.get('/book/<int:index>')
+    def chapter(index):
+        try:
+            return jsonify(book.chapter(index))
+        except (OSError, ValueError):
+            return '', 404
+
+    return reader
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="RView Remote Server")
-    parser.add_argument("image_dir", nargs="?", default=str(Path.cwd()), help="Image directory")
+    parser.add_argument("image_dir", nargs="?", default=str(Path.cwd()), help="Image or Markdown directory")
+    parser.add_argument("--markdown", action="store_true", help="Read local Markdown chapters")
     parser.add_argument("--port", type=int, default=5000, help="Bind port (default: 5000)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open browser")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.markdown and args.host not in ('127.0.0.1', 'localhost'):
+        parser.error('Markdown mode is local only')
+    return args
 
 
 def main() -> None:
@@ -415,13 +457,17 @@ def main() -> None:
     image_dir = directory_argument(args.image_dir)
 
     print("RView Remote Server")
-    print(f"Image directory: {image_dir}")
+    print(f"Directory: {image_dir}")
     print(f"Host: {args.host}")
     print(f"Port: {args.port}")
     print(f"{'=' * 60}")
 
     # APIインスタンスを作成
-    api = RViewRemoteAPI(str(image_dir))
+    if args.markdown:
+        application = reader_app(image_dir)
+    else:
+        api = RViewRemoteAPI(str(image_dir))
+        application = app
 
     # ローカルURLを表示
     local_url = f"http://{args.host}:{args.port}"
@@ -432,7 +478,7 @@ def main() -> None:
         threading.Timer(1.0, lambda: webbrowser.open(local_url)).start()
 
     # Flaskサーバー起動
-    app.run(host=args.host, port=args.port, debug=False, threaded=True)
+    application.run(host=args.host, port=args.port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

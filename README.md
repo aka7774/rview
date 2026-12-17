@@ -1,6 +1,6 @@
 # RView
 
-RView is a small image viewer with two launch modes:
+RView is an image viewer and [Markdown reader](#markdown-読書) with two launch modes:
 
 - **Local desktop mode**: a PyWebView window backed by Python.
 - **Browser mode**: a local Flask server that serves the same web UI.
@@ -141,6 +141,32 @@ Windows 上で `python -m unittest discover -s test -p test_windows_packaging.py
 - スキップ: `test_shell_arguments_round_trip` — Windows の PowerShell が必要。
 - スキップ: `test_failed_build_preserves_existing_executable` — Windows Python と PyInstaller が必要。
 
+## Markdown 読書
+
+Windows では、原稿のフォルダを右クリックして「RView で Markdown を読む」を選びます。
+Windows 11 で見当たらないときは「その他のオプションを確認」の中です。
+従来の「RView で開く」は画像専用です。
+
+同じフォルダをコマンドから開く場合も、読書には `--markdown` を付けます。
+
+```bash
+.venv/bin/python local/rview.py --markdown "path/to/book"
+.venv/bin/python remote/server.py --markdown "path/to/book" --port 5000
+```
+
+- フォルダ直下の UTF-8（BOM 可）の .md を、第2章、第10章の順に並べます。別のフォルダを読むときや章を追加したときは開き直します。リンク先のファイルは一覧から除きます。
+- ← と →（または `[` と `]`）で前後の章、↑ と ↓ や Page Up / Page Down で本文を移動します。「目次」（T）には全章と今の章の見出しが出ます。今の章名を押すと冒頭に戻ります。
+- 「文字・色」で文字の大きさ（18〜64px）、行間、行の長さ、白地と黒地、明るさ、色味を変えられます。最初は30px、行高1.9倍、全角約32字です。本文で + と - を押しても拡大・縮小できます。「全画面」（F11）で切り替えます。
+- 章と段落内の位置、表示設定をフォルダごとに自動保存します。原稿への書き込みはありません。編集で段落が変わると復帰位置がずれることがあります。
+- Windows では `%LOCALAPPDATA%\RView\reader.sqlite`、ブラウザでは同じブラウザ・ホスト・ポートのローカルストレージを使います。両者の記録は別です。保存するのは識別用のハッシュ、位置、表示設定です。
+- 読書用のサーバーはこの機械からだけ使えます。本文は一章ずつ開き、見出し、強調、箇条書き、引用などを表示し、改行を保ちます。HTML は文字のまま、リンクと画像は文言だけを表示して外部への通信を避けます。読み終えたらサーバーは Ctrl+C で終了します。
+
+The reader bundles the browser UMD build from `markdown-it@15.1.0`
+(`package/dist/browser/markdown-it.umd.min.js`, saved as `web/vendor/markdown-it.min.js`)
+and its MIT license. To refresh the bundle, run `npm pack markdown-it@15.1.0`
+in a scratch directory and extract that file and `package/LICENSE` to the two
+matching files under `web/vendor/`. No npm installation is required to run RView.
+
 ## Local Desktop Mode
 
 ```bash
@@ -242,7 +268,7 @@ Optional Windows build arguments: `-InstallDir 'D:\Apps\RView' -Python 'path\pyt
 Use the same installation directory on every rebuild. The intermediate executable
 is removed after installation. Build dependencies: `python -m pip install pyinstaller pywebview Pillow`.
 
-Register an existing installation or remove only RView's two menu entries:
+Register an existing installation or remove only RView's image and Markdown menu entries:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File local\register-context-menu.ps1
@@ -250,7 +276,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File local\unregister-context-men
 ```
 
 Registration accepts `-ExePath` for a custom location. Both scripts touch only
-`HKCU\Software\Classes\Directory[\Background]\shell\RView`. The command quotes
+`HKCU\Software\Classes\Directory[\Background]\shell\RView{,Markdown}`. The command quotes
 the executable and selected folder, including paths with spaces, Japanese,
 apostrophes and brackets. A `\.` suffix protects roots and folders ending in a
 backslash from Windows command-line quote escaping. Literal double quotes are

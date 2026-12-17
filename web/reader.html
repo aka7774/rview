@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="img-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
+  <title>RView 読書</title>
+  <link rel="stylesheet" href="reader.css">
+  <script defer src="vendor/markdown-it.min.js"></script>
+  <script defer src="reader.js"></script>
+</head>
+<body>
+  <header>
+    <button id="toc" aria-haspopup="dialog">目次</button>
+    <button id="prev" disabled title="前の章（←）">← 前章</button>
+    <div id="current" role="status">読み込み中…</div>
+    <button id="next" disabled title="次の章（→）">次章 →</button>
+    <button id="settings" aria-haspopup="dialog">文字・色</button>
+    <button id="full" title="F11">全画面</button>
+  </header>
+  <div id="warning" role="alert" hidden></div>
+  <main tabindex="0" aria-label="本文"><article></article></main>
+  <dialog id="contents" aria-labelledby="book">
+    <div class="bar"><h2 id="book">目次</h2><button autofocus>閉じる</button></div>
+    <nav aria-label="章と見出し"></nav>
+  </dialog>
+  <dialog id="options" aria-label="文字と色の設定">
+    <div class="bar"><h2>文字と色</h2><button autofocus>閉じる</button></div>
+    <label>文字の大きさ <output for="size"></output>
+      <input id="size" type="range" min="18" max="64" value="30" data-unit="px">
+    </label>
+    <label>行間 <output for="line"></output>
+      <input id="line" type="range" min="1.4" max="2.8" step="0.1" value="1.9" data-unit="倍">
+    </label>
+    <label>一行の上限 <output for="width"></output>
+      <input id="width" type="range" min="12" max="60" value="32" data-unit="字">
+    </label>
+    <label>背景
+      <select id="paper"><option value="light">白地</option><option value="dark">黒地</option></select>
+    </label>
+    <label>明るさ <output for="light"></output>
+      <input id="light" type="range" min="55" max="100" value="94" data-unit="%">
+    </label>
+    <label>色味（青み 〜 暖かみ）<output for="tone"></output>
+      <input id="tone" type="range" min="-30" max="30" value="10" data-unit="">
+    </label>
+    <button id="reset">標準に戻す</button>
+  </dialog>
+</body>
+</html>

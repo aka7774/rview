@@ -412,24 +412,53 @@ class RViewAPI:
             return False
 
 
+class ReaderAPI:
+    """The reader has no image actions or arbitrary file access."""
+
+    def __init__(self, directory, storage=None):
+        from rview_reader import Book
+        self._book = Book(directory)
+        self._storage = storage or Path(os.getenv('LOCALAPPDATA') or Path.home() / '.local/share') / 'RView'
+
+    def contents(self):
+        return self._book.contents()
+
+    def chapter(self, index):
+        return self._book.chapter(index)
+
+    def toggle_fullscreen(self):
+        webview.windows[0].toggle_fullscreen()
+
+    def set_window_title(self, title):
+        webview.windows[0].set_title(title)
+
+    def _connect(self):
+        import sqlite3
+        self._storage.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self._storage / 'reader.sqlite')
+        db.execute('CREATE TABLE IF NOT EXISTS marks (book TEXT PRIMARY KEY, value TEXT)')
+        return db
+
+    def load_marks(self):
+        from contextlib import closing
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT value FROM marks WHERE book=?', (self._book.key,)).fetchone()
+            return row[0] if row else '{}'
+
+    def save_marks(self, value):
+        from contextlib import closing
+        with closing(self._connect()) as db, db:
+            db.execute('INSERT OR REPLACE INTO marks VALUES (?, ?)', (self._book.key, value))
+
+
 def main():
-    """メイン関数"""
-    # デフォルトの画像ディレクトリ
-    if len(sys.argv) > 1:
-        image_dir = directory_argument(sys.argv[1])
-    else:
-        # デフォルト: カレントディレクトリ
-        image_dir = Path.cwd()
-
-    print(f"RView - Local Image Viewer")
-    print(f"Image directory: {image_dir}")
-    print(f"=" * 60)
-
-    # APIインスタンスを作成
-    api = RViewAPI(str(image_dir))
-
-    # HTMLファイルのパス（PyInstaller対応）
-    html_path = get_resource_path("index.html")
+    args = sys.argv[1:]
+    reading = args[:1] == ['--markdown']
+    if reading:
+        args = args[1:]
+    directory = directory_argument(args[0]) if args else Path.cwd()
+    api = ReaderAPI(directory) if reading else RViewAPI(str(directory))
+    html_path = get_resource_path("reader.html" if reading else "index.html")
 
     # WebViewウィンドウを作成
     window = webview.create_window(

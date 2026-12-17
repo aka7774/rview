@@ -1,0 +1,70 @@
+:root {
+    --paper: #242526;
+    --ink: #efede5;
+    --edge: color-mix(in srgb, var(--ink) 32%, var(--paper));
+    --wash: color-mix(in srgb, var(--ink) 8%, var(--paper));
+    font: 20px/1.5 "BIZ UDPGothic", "Yu Gothic UI", Meiryo, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+}
+* { box-sizing: border-box; }
+body { margin: 0; display: flex; height: 100dvh; flex-direction: column; }
+header, .bar { display: flex; gap: .5rem; align-items: center; padding: .55rem; }
+header { flex-wrap: wrap; justify-content: center; border-bottom: 1px solid var(--edge); }
+button, select {
+    background: var(--wash);
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--edge);
+    border-radius: .45rem;
+    padding: .32rem .75rem;
+    min-height: 46px;
+    cursor: pointer;
+}
+button:disabled { opacity: .42; cursor: default; }
+button:enabled:hover, button[aria-current] { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+#current { flex: 1; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#warning { padding: .5rem; text-align: center; background: var(--ink); color: var(--paper); }
+main { overflow: auto; flex: 1; overflow-anchor: none; outline: none !important; }
+article {
+    width: min(calc(100% - 2rem), var(--width, 32em));
+    margin: auto;
+    padding: 1em 0 28vh;
+    font: var(--size, 30px)/var(--line, 1.9) "BIZ UDGothic", Meiryo, "Yu Gothic", sans-serif;
+    overflow-wrap: anywhere;
+    line-break: strict;
+    user-select: text;
+}
+article > :first-child { margin-top: 0; }
+article p { margin: 0 0 .8em; }
+article :is(h1,h2,h3,h4,h5,h6) { line-height: 1.5; margin: 1.2em 0 .75em; font-size: 1.08em; }
+article h1 { font-size: 1.35em; }
+article h2 { font-size: 1.2em; }
+blockquote { margin: 1em 0; border-left: .16em solid var(--edge); padding-left: .8em; }
+pre, code { white-space: pre-wrap; background: var(--wash); }
+table { display: block; overflow: auto; border-collapse: collapse; }
+th, td { padding: .2em; border: 1px solid var(--edge); }
+dialog {
+    color: inherit; background: var(--paper); padding: 0 1rem 1rem;
+    border: 1px solid var(--edge); border-radius: .65rem;
+    width: min(26rem, 96vw); max-height: 94dvh;
+}
+dialog::backdrop { background: #0005; }
+.bar { position: sticky; top: 0; justify-content: space-between; background: var(--paper); padding-inline: 0; z-index: 1; }
+.bar h2 { font-size: 1.2rem; margin: 0; overflow-wrap: anywhere; }
+.bar button { flex: none; }
+nav button { display: block; width: 100%; margin: .35rem 0; text-align: left; overflow-wrap: anywhere; }
+nav .heading { background: none; padding-left: 1.6rem; border: none; }
+#options { margin-right: 1vw; width: min(20rem, 96vw); }
+label { display: block; margin: .5rem 0; }
+output { float: right; font-variant-numeric: tabular-nums; }
+input { width: 100%; height: 1.55rem; margin: 0; }
+select { margin-left: 1rem; }
+@media (max-width: 760px) {
+    #current { flex-basis: 100%; order: -1; }
+    header { gap: .35rem; padding: .3rem; }
+    button { padding: .25rem .45rem; }
+}
+/* Keep the sample text at the actual reading brightness while adjusting it. */
+#options::backdrop { background: transparent; }

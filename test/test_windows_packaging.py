@@ -23,7 +23,7 @@ class WindowsPackagingTests(unittest.TestCase):
         import winreg
         result = []
         for kind in ('Directory', r'Directory\Background'):
-            for suffix in ('', r'\command'):
+            for suffix in ('', r'\command', 'Markdown', r'Markdown\command'):
                 path = rf'Software\Classes\{kind}\shell\RView{suffix}'
                 try:
                     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
@@ -56,8 +56,9 @@ class WindowsPackagingTests(unittest.TestCase):
         free = ctypes.windll.kernel32.LocalFree
         free.argtypes = [ctypes.c_void_p]
         free.restype = ctypes.c_void_p
-        self.assertEqual(len(commands.splitlines()), 2)
-        for line, placeholder in zip(commands.splitlines(), ('%1', '%V')):
+        self.assertEqual(len(commands.splitlines()), 4)
+        for line, placeholder in zip(commands.splitlines(), ('%1', '%1', '%V', '%V')):
+            flags = ['--markdown'] if 'RViewMarkdown' in line else []
             command = line.split(' : ', 1)[1]
             for folder in ('C:\\', r"C:\日本語 と空白\O'Brien [1] & 100%", 'C:\\日本語\\',
                            '\\\\server\\share\\'):
@@ -68,8 +69,8 @@ class WindowsPackagingTests(unittest.TestCase):
                         argv = list(pointer[:count.value])
                     finally:
                         free(pointer)
-                    self.assertEqual(argv, [exe, folder + r'\.'])
-                    self.assertEqual(os.path.normpath(argv[1]), os.path.normpath(folder))
+                    self.assertEqual(argv, [exe, *flags, folder + r'\.'])
+                    self.assertEqual(os.path.normpath(argv[-1]), os.path.normpath(folder))
 
     def test_failed_build_preserves_existing_executable(self):
         # Only disposable test files within this checkout are used.

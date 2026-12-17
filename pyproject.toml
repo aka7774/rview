@@ -22,7 +22,7 @@ build = [
 package = false
 
 [tool.setuptools]
-py-modules = ["cli", "rview_media"]
+py-modules = ["cli", "rview_media", "rview_reader"]
 
 [tool.ruff]
 line-length = 120

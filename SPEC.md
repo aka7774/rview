@@ -33,7 +33,20 @@ The desktop window and browser UI share the following requirements.
    an option to suppress browser launch. Serve requested images only from the
    selected directory; browser mode has no authentication.
 
+10. With `--markdown`, open a separate read-only reader in the native window
+    or loopback browser. List regular .md files in natural order, load one chapter
+    at a time, render Markdown without active HTML or external resources, and
+    offer chapter and heading navigation, fullscreen, font size, line spacing,
+    line length, light and dark backgrounds, brightness and tint. Restore each
+    folder's reading position and settings without writing in the book.
+    Image mode must not load reader scripts, scan for chapters or serve drafts.
+
 ## Verification
+
+`test/test_reader.py` checks synthetic chapters, indexing, native storage,
+browser controls and resume, and confinement to the selected directory.
+`scripts/measure_viewer.py` measures synthetic large images and repeated jumps.
+
 
 `test/test_media.py` checks metadata-only lists, preview size, original retrieval,
 directory boundaries and rating persistence for both Python backends.
