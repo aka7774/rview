@@ -1,3 +1,4 @@
 # RView Remote Version - Dependencies
 Flask>=2.0
 Pillow>=9.0
+pypdfium2>=5.15.2,<6

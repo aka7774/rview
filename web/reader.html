@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="img-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="img-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
   <title>RView 読書</title>
   <link rel="stylesheet" href="reader.css">
   <script defer src="vendor/markdown-it.min.js"></script>
@@ -35,8 +35,11 @@
     <label>一行の上限 <output for="width"></output>
       <input id="width" type="range" min="12" max="60" value="32" data-unit="字">
     </label>
+    <label hidden>ページの幅 <output for="zoom"></output>
+      <input id="zoom" type="range" min="50" max="300" step="10" value="100" data-unit="%">
+    </label>
     <label>背景
-      <select id="paper"><option value="light">白地</option><option value="dark">黒地</option></select>
+      <select id="paper"><option value="dark">黒地</option><option value="light">白地</option></select>
     </label>
     <label>明るさ <output for="light"></output>
       <input id="light" type="range" min="55" max="100" value="94" data-unit="%">

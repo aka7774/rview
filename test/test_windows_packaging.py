@@ -22,8 +22,10 @@ class WindowsPackagingTests(unittest.TestCase):
     def registry_snapshot(self):
         import winreg
         result = []
-        for kind in ('Directory', r'Directory\Background'):
-            for suffix in ('', r'\command', 'Markdown', r'Markdown\command'):
+        for kind in ('Directory', r'Directory\Background', r'SystemFileAssociations\.pdf'):
+            suffixes = ('PDF', r'PDF\command') if kind.endswith('.pdf') else (
+                '', r'\command', 'Markdown', r'Markdown\command')
+            for suffix in suffixes:
                 path = rf'Software\Classes\{kind}\shell\RView{suffix}'
                 try:
                     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
@@ -56,8 +58,9 @@ class WindowsPackagingTests(unittest.TestCase):
         free = ctypes.windll.kernel32.LocalFree
         free.argtypes = [ctypes.c_void_p]
         free.restype = ctypes.c_void_p
-        self.assertEqual(len(commands.splitlines()), 4)
-        for line, placeholder in zip(commands.splitlines(), ('%1', '%1', '%V', '%V')):
+        self.assertEqual(len(commands.splitlines()), 5)
+        self.assertTrue(commands.splitlines()[-1].endswith(f' : "{exe}" --pdf "%1"'))
+        for line, placeholder in zip(commands.splitlines()[:-1], ('%1', '%1', '%V', '%V')):
             flags = ['--markdown'] if 'RViewMarkdown' in line else []
             command = line.split(' : ', 1)[1]
             for folder in ('C:\\', r"C:\日本語 と空白\O'Brien [1] & 100%", 'C:\\日本語\\',

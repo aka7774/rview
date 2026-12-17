@@ -400,8 +400,8 @@ def step_directory():
 
 def reader_app(directory):
     """No image routes, directory changes or filesystem paths in reader requests."""
-    from rview_reader import Book
-    book = Book(directory)
+    from rview_reader import open_book, PdfBook
+    book = open_book(directory)
     reader = Flask(__name__, static_folder='../web', static_url_path='')
     reader.json.ensure_ascii = False
 
@@ -414,7 +414,7 @@ def reader_app(directory):
     def private(response):
         response.cache_control.no_store = True
         response.headers['Content-Security-Policy'] = (
-            "default-src 'none'; script-src 'self'; connect-src 'self'; "
+            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src data:; "
             "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         return response
 
@@ -429,6 +429,8 @@ def reader_app(directory):
     @reader.get('/book/<int:index>')
     def chapter(index):
         try:
+            if isinstance(book, PdfBook):
+                return jsonify(book.chapter(index, request.args.get('ink', 'efece2')))
             return jsonify(book.chapter(index))
         except (OSError, ValueError):
             return '', 404
@@ -439,13 +441,16 @@ def reader_app(directory):
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="RView Remote Server")
     parser.add_argument("image_dir", nargs="?", default=str(Path.cwd()), help="Image or Markdown directory")
-    parser.add_argument("--markdown", action="store_true", help="Read local Markdown chapters")
+    parser.add_argument("--markdown", "--pdf", action="store_true", help="Read a Markdown folder or PDF file")
     parser.add_argument("--port", type=int, default=5000, help="Bind port (default: 5000)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open browser")
     args = parser.parse_args()
+    path = Path(args.image_dir)
+    if path.suffix.lower() == '.pdf' and path.is_file():
+        args.markdown = True
     if args.markdown and args.host not in ('127.0.0.1', 'localhost'):
-        parser.error('Markdown mode is local only')
+        parser.error('Reading mode is local only')
     return args
 
 

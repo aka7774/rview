@@ -7,3 +7,6 @@ foreach ($kind in @('Directory', 'Directory\Background')) {
     if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }
   }
 }
+$key = "HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell\RViewPDF"
+if ($DryRun) { Write-Output "Remove if present: $key" }
+elseif (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }

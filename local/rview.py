@@ -416,14 +416,16 @@ class ReaderAPI:
     """The reader has no image actions or arbitrary file access."""
 
     def __init__(self, directory, storage=None):
-        from rview_reader import Book
-        self._book = Book(directory)
+        from rview_reader import open_book
+        self._book = open_book(directory)
         self._storage = storage or Path(os.getenv('LOCALAPPDATA') or Path.home() / '.local/share') / 'RView'
 
     def contents(self):
         return self._book.contents()
 
-    def chapter(self, index):
+    def chapter(self, index, ink=None):
+        if ink is not None:
+            return self._book.chapter(index, ink)
         return self._book.chapter(index)
 
     def toggle_fullscreen(self):
@@ -453,10 +455,11 @@ class ReaderAPI:
 
 def main():
     args = sys.argv[1:]
-    reading = args[:1] == ['--markdown']
+    reading = bool(args and args[0] in ('--markdown', '--pdf'))
     if reading:
         args = args[1:]
     directory = directory_argument(args[0]) if args else Path.cwd()
+    reading = reading or (directory.suffix.lower() == '.pdf' and directory.is_file())
     api = ReaderAPI(directory) if reading else RViewAPI(str(directory))
     html_path = get_resource_path("reader.html" if reading else "index.html")
 

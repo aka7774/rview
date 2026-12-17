@@ -2,6 +2,7 @@
 # RView - PyInstaller spec file
 
 import os
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 block_cipher = None
 
@@ -14,11 +15,12 @@ datas = [
     (os.path.join(web_dir, 'reader.*'), '.'),
     (os.path.join(web_dir, 'vendor', 'markdown-it.*'), 'vendor'),
 ]
+datas += collect_data_files('pypdfium2') + collect_data_files('pypdfium2_raw') + copy_metadata('pypdfium2')
 
 a = Analysis(
     ['rview.py'],
     pathex=[os.path.join(os.path.dirname(SPEC), '..')],
-    binaries=[],
+    binaries=collect_dynamic_libs('pypdfium2_raw'),
     datas=datas,
     hiddenimports=['PIL', 'PIL.Image'],
     hookspath=[],

@@ -105,3 +105,75 @@ def test_reading_controls_and_resume(folder):
     finally:
         http.shutdown()
         thread.join(timeout=5)
+
+
+@pytest.fixture
+def illustrated_pdf(tmp_path):
+    # A real text object and a one-pixel RGB image scaled to a square.
+    path = tmp_path / '合成の本.pdf'
+    commands = b'BT /F 18 Tf 10 70 Td (Book) Tj ET q 40 0 0 40 30 10 cm /Pic Do Q'
+    objects = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R '
+        b'/Resources << /Font << /F 5 0 R >> /XObject << /Pic 6 0 R >> >> >>',
+        b'<< /Length %d >>\nstream\n%s\nendstream' % (len(commands), commands),
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        b'<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB '
+        b'/BitsPerComponent 8 /Length 3 >>\nstream\n\xf9\x0e\x44\nendstream',
+    ]
+    objects.append(objects[2])
+    doc = bytearray(b'%PDF-1.4\n')
+    xref = bytearray(b'xref\n0 8\n0000000000 65535 f \n')
+    for index, obj in enumerate(objects, 1):
+        xref.extend(b'%010d 00000 n \n' % len(doc))
+        doc.extend(b'%d 0 obj\n%s\nendobj\n' % (index, obj))
+    path.write_bytes(doc + xref + b'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF' % len(doc))
+    return path
+
+
+def test_pdf_preserves_picture_on_dark_paper(illustrated_pdf, tmp_path):
+    import base64
+    import io
+    from PIL import Image
+
+    reader = ReaderAPI(illustrated_pdf, tmp_path / 'state')
+    client = reader_app(illustrated_pdf).test_client()
+    assert reader.contents()['pdf']
+    assert len(client.get('/book').json['chapters']) == 2
+    assert client.get('/book/2').status_code == 404
+    assert client.get('/book/0?ink=invalid').status_code == 404
+    for ink, paper in [('original', (255, 255, 255)), ('efebe2', (16, 17, 18))]:
+        url = client.get('/book/0?ink=' + ink).json
+        assert url == reader.chapter(0, ink)
+        with Image.open(io.BytesIO(base64.b64decode(url.split(',')[1]))) as image:
+            assert image.getpixel((10, 10)) == paper
+            assert image.getpixel((image.width // 2, image.height * 7 // 10)) == (249, 14, 68)
+            assert image.crop((0, 0, image.width, image.height // 2)).getextrema()[0][1] > 220
+
+
+def test_browser_pdf_zoom_page_and_resume(illustrated_pdf):
+    playwright = pytest.importorskip('playwright.sync_api')
+    http = make_server('127.0.0.1', 0, reader_app(illustrated_pdf), threaded=True)
+    thread = threading.Thread(target=http.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with playwright.sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.goto(f'http://127.0.0.1:{http.server_port}/')
+            page.locator('article img[alt="1 ページ"]').wait_for()
+            assert page.locator('#paper').input_value() == 'dark'
+            page.keyboard.press('ArrowRight')
+            page.locator('article img[alt="2 ページ"]').wait_for()
+            page.locator('#settings').click()
+            page.locator('#zoom').press('ArrowRight')
+            page.keyboard.press('Escape')
+            page.reload()
+            page.locator('article img[alt="2 ページ"]').wait_for()
+            assert page.locator('#zoom').input_value() == '110'
+            assert page.locator('article img').count() == 1
+            browser.close()
+    finally:
+        http.shutdown()
+        thread.join(timeout=5)

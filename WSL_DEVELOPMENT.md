@@ -7,7 +7,7 @@ does not cross-compile: Linux Python produces a Linux executable.
 Install Windows build dependencies first:
 
 ```powershell
-python -m pip install pyinstaller pywebview Pillow
+python -m pip install pyinstaller pywebview Pillow "pypdfium2>=5.15.2,<6"
 ```
 
 Override `RVIEW_POWERSHELL` or `RVIEW_WIN_DIR` (the Windows path to the local

@@ -15,7 +15,8 @@ let active = -1;
 let target = -1;
 let generation = 0;
 let persist = Promise.resolve();
-let timer;
+let timer, repaint;
+let ink = 'efece2';
 
 function warn(message) {
     $('#warning').textContent = message;
@@ -78,13 +79,24 @@ function applyOptions() {
     const brightness = Number($('#light').value) / 100;
     const tone = Number($('#tone').value);
     const bright = [255 + Math.min(0, tone), 255 - Math.abs(tone) / 2, 255 - Math.max(0, tone) * 1.5];
-    const color = 'rgb(' + bright.map(c => Math.round(c * brightness)).join(' ') + ')';
+    const rgb = bright.map(c => Math.round(c * brightness));
+    const color = 'rgb(' + rgb.join(' ') + ')';
+    const previousInk = ink;
+    ink = dark ? rgb.map(c => c.toString(16).padStart(2, '0')).join('') : 'original';
     style.colorScheme = dark ? 'dark' : 'light';
     style.setProperty('--paper', dark ? '#101112' : color);
     style.setProperty('--ink', dark ? color : '#202124');
     style.setProperty('--size', $('#size').value + 'px');
     style.setProperty('--line', $('#line').value);
     style.setProperty('--width', $('#width').value + 'em');
+    if (book.pdf) {
+        article.style.width = $('#zoom').value + '%';
+        $('#light').disabled = $('#tone').disabled = !dark;
+        if (previousInk !== ink && target >= 0) {
+            clearTimeout(repaint);
+            repaint = setTimeout(() => openChapter(target), 180);
+        }
+    }
     restore(position);
     clearTimeout(timer);
     timer = setTimeout(save, 150);
@@ -117,6 +129,7 @@ function renderContents() {
         });
         if (!current) return;
         button.setAttribute('aria-current', 'page');
+        if (book.pdf) return;
         for (const heading of article.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
             add(heading.textContent, () => {
                 main.focus();
@@ -128,6 +141,7 @@ function renderContents() {
 
 async function openChapter(i) {
     if (i < 0 || i >= book.chapters.length) return;
+    clearTimeout(repaint);
     const request = ++generation;
     target = i;
     const chapter = book.chapters[i];
@@ -135,20 +149,32 @@ async function openChapter(i) {
     $('#next').disabled = i === book.chapters.length - 1;
     $('#current').textContent = '読み込み中…';
     try {
-        const text = await (desktop ? desktop.chapter(i) : fetchJSON('/book/' + i));
+        let page, html;
+        if (book.pdf) {
+            page = new Image();
+            page.alt = chapter.name;
+            const source = await (desktop ? desktop.chapter(i, ink) : fetchJSON('/book/' + i + '?ink=' + ink));
+            if (request !== generation) return;
+            page.src = source;
+            await page.decode();
+        } else {
+            const text = await (desktop ? desktop.chapter(i, null) : fetchJSON('/book/' + i));
+            if (request !== generation) return;
+            html = parser.render(text);
+        }
         if (request !== generation) return;
-        const html = parser.render(text);
         save();
         active = i;
-        article.innerHTML = html;
-        if (!html) article.textContent = 'この章は空です。';
+        if (page) article.replaceChildren(page);
+        else if (html) article.innerHTML = html;
+        else article.textContent = 'この章は空です。';
         restore(marks.positions[chapter.key]);
         save();
     } catch {
         if (request !== generation) return;
         save();
         active = -1;
-        article.textContent = 'この章を読めません。ファイルの有無と文字コード（UTF-8）を確認してください。';
+        article.textContent = book.pdf ? 'このページを開けません。' : 'この章を読めません。ファイルの有無と文字コード（UTF-8）を確認してください。';
         main.scrollTop = 0;
     }
     $('#current').textContent = (i + 1) + ' / ' + book.chapters.length + '　' + chapter.name;
@@ -180,6 +206,18 @@ async function start() {
     } catch { warn('前回の読書位置を読み込めません。'); }
     if (!marks || typeof marks !== 'object') marks = {};
     if (!marks.positions || typeof marks.positions !== 'object') marks.positions = {};
+    if (book.pdf) {
+        article.className = 'pdf';
+        $('#prev').textContent = '← 前頁';
+        $('#prev').title = '前のページ（←）';
+        $('#next').textContent = '次頁 →';
+        $('#next').title = '次のページ（→）';
+        $('#settings').textContent = '拡大・色';
+        $('#options h2').textContent = '拡大と色';
+        $('#paper').options[1].textContent = '原色で表示';
+        for (const id of ['size', 'line', 'width']) $('#' + id).parentElement.hidden = true;
+        $('#zoom').parentElement.hidden = false;
+    }
     setOptions(marks.options);
     $('#book').textContent = book.title + ' の目次';
     $('#toc').onclick = () => {
@@ -199,12 +237,13 @@ async function start() {
     $('#full').onclick = fullscreen;
     document.addEventListener('keydown', event => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || $('dialog[open]')) return;
+        const size = book.pdf ? $('#zoom') : $('#size');
         const action = {
             ArrowLeft: () => openChapter(target - 1), ArrowRight: () => openChapter(target + 1),
             '[': () => openChapter(target - 1), ']': () => openChapter(target + 1),
             t: () => $('#toc').click(), F11: fullscreen,
-            '+': () => { $('#size').stepUp(2); applyOptions(); },
-            '-': () => { $('#size').stepDown(2); applyOptions(); }
+            '+': () => { size.stepUp(book.pdf ? 1 : 2); applyOptions(); },
+            '-': () => { size.stepDown(book.pdf ? 1 : 2); applyOptions(); }
         }[event.key];
         if (action) {
             event.preventDefault();
@@ -222,7 +261,7 @@ async function start() {
     window.addEventListener('blur', save);
     if (!book.chapters.length) {
         $('#current').textContent = book.title;
-        article.textContent = 'このフォルダには .md ファイルがありません。';
+        article.textContent = book.error || (book.pdf ? 'ページがありません。' : 'このフォルダには .md ファイルがありません。');
         return;
     }
     await openChapter(Math.max(0, book.chapters.findIndex(c => c.key === marks.last)));

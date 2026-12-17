@@ -41,10 +41,15 @@ The desktop window and browser UI share the following requirements.
     folder's reading position and settings without writing in the book.
     Image mode must not load reader scripts, scan for chapters or serve drafts.
 
+11. Default to dark reading. Open one selected PDF with `--pdf` or the file
+    context menu, preserving embedded bitmap colors and the layout. Provide
+    page and bookmark navigation, zoom, original colors, fullscreen and resume.
+    Indicate the current selection with a marker and contrast.
+
 ## Verification
 
 `test/test_reader.py` checks synthetic chapters, indexing, native storage,
-browser controls and resume, and confinement to the selected directory.
+browser controls, PDF text and image colors, resume, and confinement to the selected directory.
 `scripts/measure_viewer.py` measures synthetic large images and repeated jumps.
 
 

@@ -1,6 +1,6 @@
 # RView
 
-RView is an image viewer and [Markdown reader](#markdown-読書) with two launch modes:
+RView is an image viewer and [Markdown reader](#markdown-読書) and [PDF reader](#pdf-読書) with two launch modes:
 
 - **Local desktop mode**: a PyWebView window backed by Python.
 - **Browser mode**: a local Flask server that serves the same web UI.
@@ -156,7 +156,7 @@ Windows 11 で見当たらないときは「その他のオプションを確認
 
 - フォルダ直下の UTF-8（BOM 可）の .md を、第2章、第10章の順に並べます。別のフォルダを読むときや章を追加したときは開き直します。リンク先のファイルは一覧から除きます。
 - ← と →（または `[` と `]`）で前後の章、↑ と ↓ や Page Up / Page Down で本文を移動します。「目次」（T）には全章と今の章の見出しが出ます。今の章名を押すと冒頭に戻ります。
-- 「文字・色」で文字の大きさ（18〜64px）、行間、行の長さ、白地と黒地、明るさ、色味を変えられます。最初は30px、行高1.9倍、全角約32字です。本文で + と - を押しても拡大・縮小できます。「全画面」（F11）で切り替えます。
+- 「文字・色」で文字の大きさ（18〜64px）、行間、行の長さ、白地と黒地、明るさ、色味を変えられます。既定は黒地、30px、行高1.9倍、全角約32字です。本文で + と - を押しても拡大・縮小できます。「全画面」（F11）で切り替えます。
 - 章と段落内の位置、表示設定をフォルダごとに自動保存します。原稿への書き込みはありません。編集で段落が変わると復帰位置がずれることがあります。
 - Windows では `%LOCALAPPDATA%\RView\reader.sqlite`、ブラウザでは同じブラウザ・ホスト・ポートのローカルストレージを使います。両者の記録は別です。保存するのは識別用のハッシュ、位置、表示設定です。
 - 読書用のサーバーはこの機械からだけ使えます。本文は一章ずつ開き、見出し、強調、箇条書き、引用などを表示し、改行を保ちます。HTML は文字のまま、リンクと画像は文言だけを表示して外部への通信を避けます。読み終えたらサーバーは Ctrl+C で終了します。
@@ -166,6 +166,20 @@ The reader bundles the browser UMD build from `markdown-it@15.1.0`
 and its MIT license. To refresh the bundle, run `npm pack markdown-it@15.1.0`
 in a scratch directory and extract that file and `package/LICENSE` to the two
 matching files under `web/vendor/`. No npm installation is required to run RView.
+
+## PDF 読書
+
+Windows では PDF ファイルを右クリックして「RView で PDF を読む」を選びます。既定の PDF アプリは変わりません。
+ブラウザで読むときも、PDF は一つずつ指定します。
+
+```bash
+.venv/bin/python local/rview.py --pdf "path/to/book.pdf"
+.venv/bin/python remote/server.py --pdf "path/to/book.pdf"
+```
+
+- 初期表示は黒地に明るい文字です。埋め込まれた写真や挿絵は反転しません。「拡大・色」でページ幅（50〜300%）、文字の明るさと色味を変更できます。背景を「原色で表示」にすると元の配色です。
+- ← → で前後のページ、目次で各ページと PDF 内のしおりに移れます。現在位置は ▶ と明暗で示します。最終ページ位置と表示設定はファイルごとに記録します。全画面は F11 です。
+- PDFium がページを一枚ずつ描きます。文字の再配置はしません。スキャンで文字が画像に含まれている場合は文字も元の色です。線画や図形の色は変わる場合があります。パスワード付き PDF の入力画面はありません。
 
 ## Local Desktop Mode
 
@@ -266,9 +280,9 @@ python -m unittest discover -s test -p test_windows_packaging.py -v
 
 Optional Windows build arguments: `-InstallDir 'D:\Apps\RView' -Python 'path\python.exe'`.
 Use the same installation directory on every rebuild. The intermediate executable
-is removed after installation. Build dependencies: `python -m pip install pyinstaller pywebview Pillow`.
+is removed after installation. Build dependencies: `python -m pip install pyinstaller pywebview Pillow "pypdfium2>=5.15.2,<6"`.
 
-Register an existing installation or remove only RView's image and Markdown menu entries:
+Register an existing installation or remove only RView's image, Markdown and PDF menu entries:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File local\register-context-menu.ps1
@@ -276,7 +290,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File local\unregister-context-men
 ```
 
 Registration accepts `-ExePath` for a custom location. Both scripts touch only
-`HKCU\Software\Classes\Directory[\Background]\shell\RView{,Markdown}`. The command quotes
+`HKCU\Software\Classes\Directory[\Background]\shell\RView{,Markdown}`
+and `HKCU\Software\Classes\SystemFileAssociations\.pdf\shell\RViewPDF`. The folder command quotes
 the executable and selected folder, including paths with spaces, Japanese,
 apostrophes and brackets. A `\.` suffix protects roots and folders ending in a
 backslash from Windows command-line quote escaping. Literal double quotes are
