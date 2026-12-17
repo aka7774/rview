@@ -19,9 +19,12 @@ def image_files(directory, formats):
     """Use directory-entry type information and sort only supported files."""
     try:
         with os.scandir(directory) as entries:
-            return sorted(Path(entry.path) for entry in entries
-                          if os.path.splitext(entry.name)[1].lower() in formats
-                          and entry.is_file(follow_symlinks=False))
+            names = [entry.name for entry in entries
+                     if os.path.splitext(entry.name)[1].lower() in formats
+                     and entry.is_file(follow_symlinks=False)]
+        # Compare basenames only, preserving Windows case-insensitive ordering.
+        root = Path(directory)
+        return [root / name for name in sorted(names, key=os.path.normcase)]
     except FileNotFoundError:
         return []
 
