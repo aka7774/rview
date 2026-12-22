@@ -1,6 +1,18 @@
 # RView
 
-RView is an image viewer and [Markdown reader](#markdown-読書) and [PDF reader](#pdf-読書) with two launch modes:
+フォルダの画像を次々に見て、評価とお気に入り分けをするビューアです。Markdown の原稿と PDF も、黒地に大きな文字で読めます。
+
+| したいこと | Windows での開き方 | 説明 |
+| --- | --- | --- |
+| 画像を見る・評価する | フォルダを右クリック →「RView で開く」 | [キー操作](#keyboard-shortcuts)・[評価で選ぶ](#rating-screen-評価で選ぶ) |
+| 原稿（Markdown）を読む | フォルダを右クリック →「RView で Markdown を読む」 | [Markdown 読書](#markdown-読書) |
+| PDF を読む | PDF を右クリック →「RView で PDF を読む」 | [PDF 読書](#pdf-読書) |
+
+Windows 11 で項目が見当たらないときは「その他のオプションを確認」の中にあります。まだ入れていない PC では、先に [Windows EXE Build](#windows-exe-build) を行います。
+
+画像を見るときによく使うキー：← → で前後、↑ で「良い」、↓ で「悪い」、Insert でお気に入りへ移動、F11 で全画面、Esc で一覧に戻る。お気に入りは画像を写さずに移します。Delete は画像そのものを消します。
+
+RView has two launch modes:
 
 - **Local desktop mode**: a PyWebView window backed by Python.
 - **Browser mode**: a local Flask server that serves the same web UI.
